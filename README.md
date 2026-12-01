@@ -113,6 +113,17 @@ Shell contract (v1):
 The elements render in an open shadow root with `data-testid` attributes, so Playwright
 locators reach them.
 
+## In the stack
+
+awesome-localstack runs version 1.0.0 as `delivery-service` (port 4006, not published), with
+its own `delivery` schema and database role, the broker transport, and a courier step every
+15 s locally (`PT1M` on the server). The gateway sends it `/api/v1/deliveries`,
+`/api/v1/deliveries/*`, `/api/v1/admin/deliveries/*`, `/api/v1/orders/{id}/delivery`,
+`/delivery/v3/api-docs` and `/mfe/delivery/*`; the backend's Swagger UI lists its document as
+"Delivery service". The frontend (3.16.0+) loads `/mfe/delivery/remote.js` on its
+`/orders/:id/delivery` and `/deliveries` pages. The lightweight profile has no broker and uses
+the feed transport.
+
 ## Configuration
 
 | Variable | Default |
@@ -120,6 +131,7 @@ locators reach them.
 | `SERVER_PORT` | `4006` |
 | `DATABASE_URL` / `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `postgres://localhost:5432/testdb` / – / – |
 | `DATABASE_SCHEMA` | `delivery` (created when missing; migrations run at start) |
+| `DATABASE_MAX_CONNECTIONS` | `4` |
 | `BACKEND_BASE_URL` | `http://localhost:4001` |
 | `DELIVERY_SERVICE_TOKEN` | – (needed for the JWKS, the feed and order snapshots) |
 | `EVENTS_ENABLED` / `EVENTS_TRANSPORT` | `true` / `feed` |
@@ -129,6 +141,7 @@ locators reach them.
 | `DELIVERY_COURIER_ENABLED` | `true` |
 | `DELIVERY_COURIER_STEP_INTERVAL` / `_JITTER` | `PT1M` / `PT0S` |
 | `DELIVERY_COURIER_FAILURE_RATE` / `_MAX_ATTEMPTS` / `_SEED` | `0.2` / `2` / `awesome` |
+| `DELIVERY_COURIER_TICK` | `PT1S` (how often the scheduler looks for due steps) |
 | `JWT_JWKS_REFRESH_INTERVAL` | `PT10S` |
 | `LOG_FORMAT` / `LOG_LEVEL` | `text` (or `json`) / `info,sqlx=warn` |
 
