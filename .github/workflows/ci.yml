@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: mfe/package-lock.json
+      - name: Micro-frontend tests and build
+        working-directory: mfe
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+      - name: Install the pinned toolchain
+        run: rustup toolchain install  # reads rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        # Flow tests start a disposable PostgreSQL container, the broker test an Artemis one.
+        # With CI set, a missing Docker fails the run instead of skipping them.
+        env:
+          CI: "true"
+        run: cargo test --locked
+      - name: Build runtime image
+        run: docker build --tag delivery-service-rs:ci .
+      - name: Verify the container contract
+        run: ./scripts/container-smoke.sh delivery-service-rs:ci
+
+  deny:
+    # Advisories, licences, duplicate and banned crates, and sources (deny.toml).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.5
+        with:
+          command: check
