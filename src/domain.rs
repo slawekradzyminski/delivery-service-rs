@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use siphasher::sip::SipHasher13;
 use std::hash::{Hash, Hasher};
 
+use crate::bugs::Bug;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Status {
@@ -219,7 +221,24 @@ pub fn booked_entry() -> (String, String) {
 /// unscripted doorstep attempt; a scripted one takes the script's next entry.
 pub fn courier_step(delivery: &Delivery, fails: impl FnOnce(i32) -> bool) -> Option<Transition> {
     let here = city(delivery);
+    // Bug mode B45.
+    let retry = if crate::bugs::on(Bug::B45) {
+        delivery.attempts <= delivery.max_attempts
+    } else {
+        delivery.attempts < delivery.max_attempts
+    };
     let step = match delivery.status {
+        // Bug mode B46.
+        Status::Packed if crate::bugs::on(Bug::B46) => transition(
+            delivery,
+            Status::OutForDelivery,
+            here,
+            format!(
+                "Out for delivery (attempt {} of {})",
+                delivery.attempts + 1,
+                delivery.max_attempts
+            ),
+        ),
         Status::Packed => transition(
             delivery,
             Status::InTransit,
@@ -258,7 +277,7 @@ pub fn courier_step(delivery: &Delivery, fails: impl FnOnce(i32) -> bool) -> Opt
             next.script = script;
             next
         }
-        Status::FailedAttempt if delivery.attempts < delivery.max_attempts => transition(
+        Status::FailedAttempt if retry => transition(
             delivery,
             Status::OutForDelivery,
             here,
@@ -342,12 +361,13 @@ pub fn on_shop_delivered(delivery: &Delivery) -> Option<Transition> {
 }
 
 /// Steps left until `DELIVERED` on the happy path, for the estimate; `None` when not heading
-/// there.
+/// there, including a failed last attempt (the next step is `RETURNING`).
 #[must_use]
-pub fn steps_to_delivery(status: Status) -> Option<i32> {
-    match status {
+pub fn steps_to_delivery(delivery: &Delivery) -> Option<i32> {
+    match delivery.status {
         Status::Packed => Some(3),
-        Status::InTransit | Status::FailedAttempt => Some(2),
+        Status::InTransit => Some(2),
+        Status::FailedAttempt if delivery.attempts < delivery.max_attempts => Some(2),
         Status::OutForDelivery => Some(1),
         _ => None,
     }
@@ -443,6 +463,31 @@ mod tests {
     }
 
     #[test]
+    fn bug_mode_b45() {
+        let mut d = delivery(Status::FailedAttempt);
+        d.attempts = 2;
+        let t = crate::bugs::with_mode(true, || courier_step(&d, |_| true)).unwrap();
+        assert_eq!(t.to, Status::OutForDelivery);
+        assert_eq!(t.description, "Out for delivery again (attempt 3 of 2)");
+        d.attempts = 1;
+        let t = crate::bugs::with_mode(true, || courier_step(&d, |_| true)).unwrap();
+        assert_eq!(t.description, "Out for delivery again (attempt 2 of 2)");
+    }
+
+    #[test]
+    fn bug_mode_b46() {
+        let t = crate::bugs::with_mode(true, || courier_step(&delivery(Status::Packed), |_| false))
+            .unwrap();
+        assert_eq!(t.to, Status::OutForDelivery);
+        assert_eq!(t.location, "Kraków");
+        assert_eq!(t.description, "Out for delivery (attempt 1 of 2)");
+        let t =
+            crate::bugs::with_mode(false, || courier_step(&delivery(Status::Packed), |_| false))
+                .unwrap();
+        assert_eq!(t.to, Status::InTransit);
+    }
+
+    #[test]
     fn a_script_wins_over_the_random_outcome_and_is_consumed() {
         let mut d = delivery(Status::OutForDelivery);
         d.script = vec![Attempt::Fail, Attempt::Deliver];
@@ -512,6 +557,35 @@ mod tests {
             .filter(|id| attempt_fails(*id, 1, "a", 0.5) != attempt_fails(*id, 1, "b", 0.5))
             .count();
         assert!(other_seed > 300, "the seed changes the outcomes");
+    }
+
+    #[test]
+    fn only_a_delivery_heading_for_the_door_has_steps_left() {
+        assert_eq!(steps_to_delivery(&delivery(Status::Packed)), Some(3));
+        assert_eq!(steps_to_delivery(&delivery(Status::InTransit)), Some(2));
+        assert_eq!(
+            steps_to_delivery(&delivery(Status::OutForDelivery)),
+            Some(1)
+        );
+        for status in [
+            Status::Booked,
+            Status::Returning,
+            Status::Delivered,
+            Status::Returned,
+            Status::Cancelled,
+        ] {
+            assert_eq!(steps_to_delivery(&delivery(status)), None, "{status:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_attempt_has_steps_left_only_while_attempts_remain() {
+        let mut d = delivery(Status::FailedAttempt);
+        d.attempts = 1;
+        assert_eq!(steps_to_delivery(&d), Some(2), "attempt 1 of 2 failed");
+        d.attempts = 2;
+        assert_eq!(steps_to_delivery(&d), None, "attempt 2 of 2 failed");
+        assert_eq!(courier_step(&d, |_| false).unwrap().to, Status::Returning);
     }
 
     #[test]

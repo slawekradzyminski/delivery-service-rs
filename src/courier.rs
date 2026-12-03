@@ -40,7 +40,7 @@ impl Courier {
         if delivery.paused {
             return None;
         }
-        let steps = domain::steps_to_delivery(delivery.status)?;
+        let steps = domain::steps_to_delivery(delivery)?;
         let next = delivery.next_step_at?;
         let interval = chrono::Duration::from_std(self.config.step_interval).ok()?;
         Some(next + interval * (steps - 1))

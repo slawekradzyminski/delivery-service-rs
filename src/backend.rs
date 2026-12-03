@@ -217,6 +217,14 @@ impl BackendClient {
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned)
         };
+        // Bug mode B48.
+        if crate::bugs::on(crate::bugs::Bug::B48) {
+            return Ok(Some(Destination {
+                city: text("country"),
+                zip_code: text("zipCode"),
+                country: text("country"),
+            }));
+        }
         Ok(Some(Destination {
             city: text("city"),
             zip_code: text("zipCode"),

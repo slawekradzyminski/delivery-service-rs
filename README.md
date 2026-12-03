@@ -144,6 +144,8 @@ the feed transport.
 | `DELIVERY_COURIER_TICK` | `PT1S` (how often the scheduler looks for due steps) |
 | `JWT_JWKS_REFRESH_INTERVAL` | `PT10S` |
 | `LOG_FORMAT` / `LOG_LEVEL` | `text` (or `json`) / `info,sqlx=warn` |
+| `APP_BUG_MODE` | `false`; `true` plants defects for manual-testing training (local only) |
+| `APP_DEPLOYMENT` | – ; `production` refuses to start with `APP_BUG_MODE=true` |
 
 ## Development
 
