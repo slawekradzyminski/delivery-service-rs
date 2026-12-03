@@ -342,12 +342,13 @@ pub fn on_shop_delivered(delivery: &Delivery) -> Option<Transition> {
 }
 
 /// Steps left until `DELIVERED` on the happy path, for the estimate; `None` when not heading
-/// there.
+/// there, including a failed last attempt (the next step is `RETURNING`).
 #[must_use]
-pub fn steps_to_delivery(status: Status) -> Option<i32> {
-    match status {
+pub fn steps_to_delivery(delivery: &Delivery) -> Option<i32> {
+    match delivery.status {
         Status::Packed => Some(3),
-        Status::InTransit | Status::FailedAttempt => Some(2),
+        Status::InTransit => Some(2),
+        Status::FailedAttempt if delivery.attempts < delivery.max_attempts => Some(2),
         Status::OutForDelivery => Some(1),
         _ => None,
     }
@@ -512,6 +513,35 @@ mod tests {
             .filter(|id| attempt_fails(*id, 1, "a", 0.5) != attempt_fails(*id, 1, "b", 0.5))
             .count();
         assert!(other_seed > 300, "the seed changes the outcomes");
+    }
+
+    #[test]
+    fn only_a_delivery_heading_for_the_door_has_steps_left() {
+        assert_eq!(steps_to_delivery(&delivery(Status::Packed)), Some(3));
+        assert_eq!(steps_to_delivery(&delivery(Status::InTransit)), Some(2));
+        assert_eq!(
+            steps_to_delivery(&delivery(Status::OutForDelivery)),
+            Some(1)
+        );
+        for status in [
+            Status::Booked,
+            Status::Returning,
+            Status::Delivered,
+            Status::Returned,
+            Status::Cancelled,
+        ] {
+            assert_eq!(steps_to_delivery(&delivery(status)), None, "{status:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_attempt_has_steps_left_only_while_attempts_remain() {
+        let mut d = delivery(Status::FailedAttempt);
+        d.attempts = 1;
+        assert_eq!(steps_to_delivery(&d), Some(2), "attempt 1 of 2 failed");
+        d.attempts = 2;
+        assert_eq!(steps_to_delivery(&d), None, "attempt 2 of 2 failed");
+        assert_eq!(courier_step(&d, |_| false).unwrap().to, Status::Returning);
     }
 
     #[test]
