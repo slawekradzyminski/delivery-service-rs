@@ -4,6 +4,7 @@
 pub mod api;
 pub mod backend;
 pub mod broker;
+pub mod bugs;
 pub mod config;
 pub mod courier;
 pub mod db;

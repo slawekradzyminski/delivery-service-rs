@@ -1,6 +1,8 @@
 // The delivery-service REST API as the components use it. The shell passes the base URL
 // (same origin by default) and a function that returns the current access token.
 
+import { bugOn } from './bugMode';
+
 export type Status =
   | 'BOOKED'
   | 'PACKED'
@@ -143,6 +145,12 @@ export const FINISHED: Status[] = ['DELIVERED', 'RETURNED', 'CANCELLED'];
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
+  // Bug mode B49.
+  if (bugOn('B49')) {
+    return Number.isNaN(date.getTime())
+      ? iso
+      : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + ' UTC';
+  }
   return Number.isNaN(date.getTime())
     ? iso
     : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';

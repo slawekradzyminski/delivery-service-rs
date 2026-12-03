@@ -45,6 +45,10 @@ async fn run(config: Config) -> ExitCode {
     if config.service_token.is_none() {
         tracing::warn!("DELIVERY_SERVICE_TOKEN is not set: access tokens cannot be verified");
     }
+    delivery_service_rs::bugs::init(config.bug_mode);
+    if config.bug_mode {
+        tracing::warn!("Bug mode is ON: planted defects are active (training only)");
+    }
     let pool = match db::pool(&config.db) {
         Ok(pool) => pool,
         Err(error) => {

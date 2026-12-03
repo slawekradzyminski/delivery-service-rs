@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use siphasher::sip::SipHasher13;
 use std::hash::{Hash, Hasher};
 
+use crate::bugs::Bug;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Status {
@@ -219,7 +221,24 @@ pub fn booked_entry() -> (String, String) {
 /// unscripted doorstep attempt; a scripted one takes the script's next entry.
 pub fn courier_step(delivery: &Delivery, fails: impl FnOnce(i32) -> bool) -> Option<Transition> {
     let here = city(delivery);
+    // Bug mode B45.
+    let retry = if crate::bugs::on(Bug::B45) {
+        delivery.attempts <= delivery.max_attempts
+    } else {
+        delivery.attempts < delivery.max_attempts
+    };
     let step = match delivery.status {
+        // Bug mode B46.
+        Status::Packed if crate::bugs::on(Bug::B46) => transition(
+            delivery,
+            Status::OutForDelivery,
+            here,
+            format!(
+                "Out for delivery (attempt {} of {})",
+                delivery.attempts + 1,
+                delivery.max_attempts
+            ),
+        ),
         Status::Packed => transition(
             delivery,
             Status::InTransit,
@@ -258,7 +277,7 @@ pub fn courier_step(delivery: &Delivery, fails: impl FnOnce(i32) -> bool) -> Opt
             next.script = script;
             next
         }
-        Status::FailedAttempt if delivery.attempts < delivery.max_attempts => transition(
+        Status::FailedAttempt if retry => transition(
             delivery,
             Status::OutForDelivery,
             here,
@@ -441,6 +460,31 @@ mod tests {
             ]
         );
         assert_eq!(d.attempts, 2);
+    }
+
+    #[test]
+    fn bug_mode_b45() {
+        let mut d = delivery(Status::FailedAttempt);
+        d.attempts = 2;
+        let t = crate::bugs::with_mode(true, || courier_step(&d, |_| true)).unwrap();
+        assert_eq!(t.to, Status::OutForDelivery);
+        assert_eq!(t.description, "Out for delivery again (attempt 3 of 2)");
+        d.attempts = 1;
+        let t = crate::bugs::with_mode(true, || courier_step(&d, |_| true)).unwrap();
+        assert_eq!(t.description, "Out for delivery again (attempt 2 of 2)");
+    }
+
+    #[test]
+    fn bug_mode_b46() {
+        let t = crate::bugs::with_mode(true, || courier_step(&delivery(Status::Packed), |_| false))
+            .unwrap();
+        assert_eq!(t.to, Status::OutForDelivery);
+        assert_eq!(t.location, "Kraków");
+        assert_eq!(t.description, "Out for delivery (attempt 1 of 2)");
+        let t =
+            crate::bugs::with_mode(false, || courier_step(&delivery(Status::Packed), |_| false))
+                .unwrap();
+        assert_eq!(t.to, Status::InTransit);
     }
 
     #[test]

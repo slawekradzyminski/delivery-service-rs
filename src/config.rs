@@ -63,7 +63,13 @@ pub struct Config {
     pub broker: BrokerConfig,
     pub courier: CourierConfig,
     pub json_logs: bool,
+    /// `APP_BUG_MODE`: planted training defects (`crate::bugs`); refused in production.
+    pub bug_mode: bool,
 }
+
+/// The only message of a bug-mode start in production.
+pub const BUG_MODE_IN_PRODUCTION: &str =
+    "APP_BUG_MODE must be off in production: it plants defects for training";
 
 struct Env<'a>(&'a HashMap<String, String>);
 
@@ -148,6 +154,13 @@ impl Config {
                 "DATABASE_SCHEMA may hold only lower-case letters and underscores".into(),
             ));
         }
+        let bug_mode = env.bool("APP_BUG_MODE", false)?;
+        let production = env
+            .get("APP_DEPLOYMENT")
+            .is_some_and(|d| d.eq_ignore_ascii_case("production"));
+        if bug_mode && production {
+            return Err(ConfigError(BUG_MODE_IN_PRODUCTION.into()));
+        }
         Ok(Self {
             port: env.number("SERVER_PORT", 4006)?,
             db: DbConfig {
@@ -188,6 +201,7 @@ impl Config {
             json_logs: env
                 .string("LOG_FORMAT", "text")
                 .eq_ignore_ascii_case("json"),
+            bug_mode,
         })
     }
 }
@@ -290,6 +304,30 @@ mod tests {
         assert_eq!(config.db.schema, "delivery");
         assert_eq!(config.broker.host, "localhost");
         assert!(config.service_token.is_none());
+        assert!(!config.bug_mode);
+    }
+
+    #[test]
+    fn bug_mode_is_refused_in_production_only() {
+        for deployment in ["production", " Production ", "PRODUCTION"] {
+            let error =
+                config(&[("APP_BUG_MODE", "true"), ("APP_DEPLOYMENT", deployment)]).unwrap_err();
+            assert_eq!(error, ConfigError(BUG_MODE_IN_PRODUCTION.into()));
+        }
+        assert!(config(&[("APP_BUG_MODE", "true")]).unwrap().bug_mode);
+        assert!(
+            config(&[("APP_BUG_MODE", "TRUE"), ("APP_DEPLOYMENT", "local")])
+                .unwrap()
+                .bug_mode
+        );
+        for off in [
+            vec![("APP_BUG_MODE", "false"), ("APP_DEPLOYMENT", "production")],
+            vec![("APP_BUG_MODE", ""), ("APP_DEPLOYMENT", "production")],
+            vec![("APP_DEPLOYMENT", "production")],
+        ] {
+            assert!(!config(&off).unwrap().bug_mode, "{off:?}");
+        }
+        assert!(config(&[("APP_BUG_MODE", "maybe")]).is_err());
     }
 
     #[test]

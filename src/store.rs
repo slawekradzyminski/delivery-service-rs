@@ -298,14 +298,23 @@ pub async fn due(
     now: DateTime<Utc>,
     limit: i64,
 ) -> Result<Vec<Delivery>, sqlx::Error> {
-    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM deliveries WHERE next_step_at <= $1 AND NOT paused \
+    // Bug mode B47.
+    let sql = if crate::bugs::on(crate::bugs::Bug::B47) {
+        format!(
+            "SELECT {COLUMNS} FROM deliveries WHERE next_step_at <= $1 \
+             ORDER BY next_step_at LIMIT $2 FOR UPDATE SKIP LOCKED"
+        )
+    } else {
+        format!(
+            "SELECT {COLUMNS} FROM deliveries WHERE next_step_at <= $1 AND NOT paused \
          ORDER BY next_step_at LIMIT $2 FOR UPDATE SKIP LOCKED"
-    )))
-    .bind(now)
-    .bind(limit)
-    .fetch_all(&mut *conn)
-    .await?;
+        )
+    };
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(now)
+        .bind(limit)
+        .fetch_all(&mut *conn)
+        .await?;
     rows.iter().map(delivery).collect()
 }
 
