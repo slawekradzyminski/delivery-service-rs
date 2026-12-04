@@ -335,6 +335,37 @@ pub async fn mark_processed(
     Ok(result.rows_affected() == 1)
 }
 
+/// Keeps a feed event that can never be applied, with the reason, and records its id (when it
+/// has one) as processed. Re-apply it (after a fix) by deleting its `processed_events` row and
+/// moving the cursor back before its sequence. Nothing happens for an id already processed.
+pub async fn park(
+    conn: &mut PgConnection,
+    event: &crate::backend::FeedEvent,
+    reason: &str,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    if let Some(id) = event.id
+        && !mark_processed(&mut tx, id, now).await?
+    {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO parked_events (event_id, sequence, type, order_id, data, reason, parked_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(event.id)
+    .bind(event.sequence)
+    .bind(event.kind.as_deref().unwrap_or("null"))
+    .bind(event.order_id)
+    .bind(event.data.to_string())
+    .bind(reason)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
 pub async fn cursor(conn: &mut PgConnection, consumer: &str) -> Result<i64, sqlx::Error> {
     Ok(
         sqlx::query_scalar("SELECT last_sequence FROM event_cursors WHERE consumer = $1")

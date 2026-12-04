@@ -1,8 +1,6 @@
 //! The REST API (`/api/v1/deliveries/**`, `/api/v1/orders/{id}/delivery`), the `OpenAPI`
 //! document, health, and the micro-frontend's files.
 
-use std::sync::atomic::Ordering;
-
 use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -14,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::App;
-use crate::config::Transport;
 use crate::domain::{Actor, Attempt, Delivery, Destination, Status};
 use crate::error::{ApiError, ApiResult};
 use crate::jwt::{self, Principal, ROLE_ADMIN, ROLE_WAREHOUSE};
@@ -407,15 +404,6 @@ async fn health(State(app): State<App>) -> Response {
         .fetch_one(&app.pool)
         .await
         .is_ok();
-    let broker = if app.events_transport == Transport::Broker {
-        if app.broker_connected.load(Ordering::Relaxed) {
-            "UP"
-        } else {
-            "DOWN"
-        }
-    } else {
-        "DISABLED"
-    };
     let status = if database {
         StatusCode::OK
     } else {
@@ -427,7 +415,6 @@ async fn health(State(app): State<App>) -> Response {
             "status": if database { "UP" } else { "DOWN" },
             "components": {
                 "db": { "status": if database { "UP" } else { "DOWN" } },
-                "broker": { "status": broker },
             }
         })),
     )

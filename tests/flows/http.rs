@@ -364,7 +364,7 @@ async fn health_openapi_and_unknown_paths() {
     let health = t.get("/actuator/health", None).await;
     assert_eq!(health.status, StatusCode::OK);
     assert_eq!(health.body["status"], "UP");
-    assert_eq!(health.body["components"]["broker"]["status"], "DISABLED");
+    assert!(health.body["components"].get("broker").is_none());
     let docs = t.get("/v3/api-docs", None).await;
     assert_eq!(docs.status, StatusCode::OK);
     assert_eq!(docs.body["info"]["title"], "Delivery service");

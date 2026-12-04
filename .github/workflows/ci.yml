@@ -41,7 +41,7 @@ jobs:
       - name: Lint
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test
-        # Flow tests start a disposable PostgreSQL container, the broker test an Artemis one.
+        # Flow tests start a disposable PostgreSQL container.
         # With CI set, a missing Docker fails the run instead of skipping them.
         env:
           CI: "true"

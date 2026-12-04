@@ -3,7 +3,6 @@
 
 pub mod api;
 pub mod backend;
-pub mod broker;
 pub mod bugs;
 pub mod config;
 pub mod courier;
@@ -17,12 +16,11 @@ pub mod request_id;
 pub mod store;
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use sqlx::PgPool;
 
 use crate::backend::BackendClient;
-use crate::config::{Config, Transport};
+use crate::config::Config;
 use crate::courier::Courier;
 use crate::events::EventProcessor;
 use crate::jwt::TokenValidator;
@@ -34,8 +32,6 @@ pub struct App {
     pub validator: Arc<TokenValidator>,
     pub courier: Arc<Courier>,
     pub processor: Arc<EventProcessor>,
-    pub events_transport: Transport,
-    pub broker_connected: Arc<AtomicBool>,
 }
 
 impl App {
@@ -56,12 +52,10 @@ impl App {
             )),
             courier,
             pool,
-            events_transport: config.events.transport,
-            broker_connected: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    /// Starts the courier and the event consumer of the configured transport.
+    /// Starts the courier and the event feed poller.
     pub fn start_background(&self, config: &Config, jobs: &mut tokio::task::JoinSet<()>) {
         if config.courier.enabled {
             jobs.spawn((*self.courier).clone().run(self.pool.clone()));
@@ -72,17 +66,6 @@ impl App {
             tracing::info!("Event consumption disabled");
             return;
         }
-        match config.events.transport {
-            Transport::Feed => {
-                jobs.spawn(self.processor.clone().run_feed(config.events.poll_interval));
-            }
-            Transport::Broker => {
-                jobs.spawn(broker::run(
-                    config.broker.clone(),
-                    self.processor.clone(),
-                    self.broker_connected.clone(),
-                ));
-            }
-        }
+        jobs.spawn(self.processor.clone().run_feed(config.events.poll_interval));
     }
 }

@@ -1,4 +1,4 @@
-//! Commerce events from the backend, through the feed or the broker, applied once each.
+//! Commerce events from the backend's feed, applied once each.
 //!
 //! | Event | Effect |
 //! | --- | --- |
@@ -8,7 +8,9 @@
 //! | `shipment.delivered` | close as `DELIVERED`, or flag a delivery the courier is returning |
 //!
 //! Each event is applied in one transaction together with its id in `processed_events`, so a
-//! redelivered event changes nothing. Events older than `EVENTS_MAX_AGE` are recorded without
+//! redelivered event changes nothing. A malformed event (no id, no order id) is parked: written
+//! to `parked_events` with the reason (and recorded as processed when it has an id), so it stays
+//! visible and the feed moves on. Events older than `EVENTS_MAX_AGE` are recorded without
 //! effect: a first start does not book and ship the feed's 30 days of history.
 
 use std::sync::Arc;
@@ -209,8 +211,8 @@ impl EventProcessor {
     }
 
     /// One feed run: pages after the stored cursor until none is left (at most 20 pages).
-    /// A malformed event is logged and skipped; a database or backend failure ends the run
-    /// without moving the cursor past the failed page.
+    /// A malformed event is parked; a database or backend failure ends the run without moving
+    /// the cursor past the failed page.
     pub async fn poll_feed(&self) -> Result<usize, String> {
         let mut handled = 0;
         for _ in 0..20 {
@@ -228,7 +230,14 @@ impl EventProcessor {
                 match self.process(event, Utc::now()).await {
                     Ok(_) => handled += 1,
                     Err(ProcessError::Malformed(reason)) => {
-                        tracing::warn!("Skipping feed event #{}: {reason}", event.sequence);
+                        tracing::error!(
+                            "Feed event #{} cannot be handled and is parked: {reason}",
+                            event.sequence
+                        );
+                        let mut conn = self.pool.acquire().await.map_err(|e| e.to_string())?;
+                        store::park(&mut conn, event, &reason, Utc::now())
+                            .await
+                            .map_err(|e| e.to_string())?;
                     }
                     Err(ProcessError::Database(error)) => return Err(error.to_string()),
                 }

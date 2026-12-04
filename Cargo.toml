@@ -1,6 +1,6 @@
 [package]
 name = "delivery-service-rs"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.100"
 description = "Last-mile delivery service with a simulated courier and a tracking micro-frontend"
@@ -17,7 +17,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 uuid = { version = "1", features = ["v4", "serde"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
-fe2o3-amqp = "0.18"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 thiserror = "2"
@@ -25,7 +24,6 @@ siphasher = "1"
 rand = "0.10"
 rust-embed = "8"
 mime_guess = "2"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
