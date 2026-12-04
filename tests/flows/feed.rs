@@ -20,7 +20,7 @@ async fn the_feed_is_read_from_the_stored_cursor() {
 }
 
 #[tokio::test]
-async fn a_feed_outage_keeps_the_cursor_and_bad_events_are_skipped() {
+async fn a_feed_outage_keeps_the_cursor_and_bad_events_are_parked() {
     let t = TestApp::start().await;
     t.backend.set_feed_down(true);
     assert!(t.app.processor.poll_feed().await.is_err());
@@ -32,6 +32,21 @@ async fn a_feed_outage_keeps_the_cursor_and_bad_events_are_skipped() {
     assert_eq!(t.app.processor.poll_feed().await.unwrap(), 1);
     assert_eq!(t.status(4).await, "BOOKED");
     assert_eq!(t.app.processor.poll_feed().await.unwrap(), 0);
+    let parked: (i64, String, String) =
+        sqlx::query_as("SELECT order_id, type, reason FROM parked_events")
+            .fetch_one(&t.app.pool)
+            .await
+            .unwrap();
+    assert_eq!((parked.0, parked.1.as_str()), (3, "order.paid"));
+    assert!(parked.2.ends_with("without username"), "{}", parked.2);
+    let processed: i64 = sqlx::query_scalar("SELECT count(*) FROM processed_events")
+        .fetch_one(&t.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        processed, 2,
+        "the parked event is recorded as processed too"
+    );
 }
 
 #[tokio::test]

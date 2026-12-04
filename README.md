@@ -66,13 +66,13 @@ Per delivery, so nobody changes everyone's courier on a shared site:
 | `order.cancelled` | `BOOKED → CANCELLED`; later states are left alone |
 | `shipment.delivered` | Close as `DELIVERED`, or flag a returning delivery |
 
-`EVENTS_TRANSPORT=feed` polls `GET /internal/v1/events` with an `X-Service-Token`;
-`EVENTS_TRANSPORT=broker` reads the Artemis queue
-`<address>::<address>.delivery-service` over AMQP 1.0. Every event is applied in one
-transaction with its id in `processed_events`, so redeliveries are harmless. In broker mode a
-failing message is redelivered (1, 2, 4, 8 s) and then lands in
-`DLQ.<address>.delivery-service`. Events older than `EVENTS_MAX_AGE` are recorded without
-effect.
+The service polls `GET /internal/v1/events` with an `X-Service-Token`. Every event is applied
+in one transaction with its id in `processed_events`, so a repeated event is harmless. A
+malformed event (no id, order id or username) is written to `parked_events` with the reason and
+recorded as processed, so the feed moves on; a database or backend failure ends the run and the
+next poll retries the page. To apply a parked event again after a fix, delete its
+`processed_events` row and move the cursor back before its `sequence`. Events older than
+`EVENTS_MAX_AGE` are recorded without effect.
 
 ## API
 
@@ -116,13 +116,12 @@ locators reach them.
 ## In the stack
 
 awesome-localstack runs version 1.0.0 as `delivery-service` (port 4006, not published), with
-its own `delivery` schema and database role, the broker transport, and a courier step every
+its own `delivery` schema and database role, and a courier step every
 15 s locally (`PT1M` on the server). The gateway sends it `/api/v1/deliveries`,
 `/api/v1/deliveries/*`, `/api/v1/admin/deliveries/*`, `/api/v1/orders/{id}/delivery`,
 `/delivery/v3/api-docs` and `/mfe/delivery/*`; the backend's Swagger UI lists its document as
 "Delivery service". The frontend (3.16.0+) loads `/mfe/delivery/remote.js` on its
-`/orders/:id/delivery` and `/deliveries` pages. The lightweight profile has no broker and uses
-the feed transport.
+`/orders/:id/delivery` and `/deliveries` pages.
 
 ## Configuration
 
@@ -134,10 +133,8 @@ the feed transport.
 | `DATABASE_MAX_CONNECTIONS` | `4` |
 | `BACKEND_BASE_URL` | `http://localhost:4001` |
 | `DELIVERY_SERVICE_TOKEN` | – (needed for the JWKS, the feed and order snapshots) |
-| `EVENTS_ENABLED` / `EVENTS_TRANSPORT` | `true` / `feed` |
+| `EVENTS_ENABLED` | `true` |
 | `EVENTS_POLL_INTERVAL` / `EVENTS_MAX_AGE` | `PT5S` / `PT24H` |
-| `BROKER_URL` / `BROKER_USER` / `BROKER_PASSWORD` | `amqp://localhost:61616` (`tcp://` accepted) / `admin` / `admin` |
-| `EVENTS_BROKER_ADDRESS` | `awesome.commerce.events` |
 | `DELIVERY_COURIER_ENABLED` | `true` |
 | `DELIVERY_COURIER_STEP_INTERVAL` / `_JITTER` | `PT1M` / `PT0S` |
 | `DELIVERY_COURIER_FAILURE_RATE` / `_MAX_ATTEMPTS` / `_SEED` | `0.2` / `2` / `awesome` |
@@ -153,7 +150,7 @@ the feed transport.
 (cd mfe && npm ci && npm test && npm run build)
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked          # flow tests start PostgreSQL 19, the broker test Artemis 2.55
+cargo test --locked          # flow tests start PostgreSQL 19
 docker build -t delivery-service-rs:local .
 scripts/container-smoke.sh delivery-service-rs:local
 ```

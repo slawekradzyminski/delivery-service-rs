@@ -27,7 +27,7 @@ pub struct Jwk {
     pub e: Option<String>,
 }
 
-/// One domain event of the feed, or one broker message body.
+/// One domain event of the feed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FeedEvent {
     pub sequence: i64,

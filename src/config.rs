@@ -7,12 +7,6 @@ use std::time::Duration;
 #[error("invalid configuration: {0}")]
 pub struct ConfigError(pub String);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Transport {
-    Feed,
-    Broker,
-}
-
 #[derive(Debug, Clone)]
 pub struct DbConfig {
     /// `postgres://host:port/database` (credentials may be given here or separately).
@@ -21,15 +15,6 @@ pub struct DbConfig {
     pub password: Option<String>,
     pub schema: String,
     pub max_connections: u32,
-}
-
-#[derive(Debug, Clone)]
-pub struct BrokerConfig {
-    pub host: String,
-    pub port: u16,
-    pub user: String,
-    pub password: String,
-    pub address: String,
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +32,6 @@ pub struct CourierConfig {
 #[derive(Debug, Clone)]
 pub struct EventsConfig {
     pub enabled: bool,
-    pub transport: Transport,
     pub poll_interval: Duration,
     pub max_age: Duration,
 }
@@ -60,7 +44,6 @@ pub struct Config {
     pub service_token: Option<String>,
     pub jwks_refresh_interval: Duration,
     pub events: EventsConfig,
-    pub broker: BrokerConfig,
     pub courier: CourierConfig,
     pub json_logs: bool,
     /// `APP_BUG_MODE`: planted training defects (`crate::bugs`); refused in production.
@@ -116,19 +99,6 @@ impl Config {
 
     pub fn from_map(vars: &HashMap<String, String>) -> Result<Self, ConfigError> {
         let env = Env(vars);
-        let transport = match env
-            .string("EVENTS_TRANSPORT", "feed")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "feed" => Transport::Feed,
-            "broker" => Transport::Broker,
-            other => {
-                return Err(ConfigError(format!(
-                    "EVENTS_TRANSPORT must be feed or broker, not {other}"
-                )));
-            }
-        };
         let failure_rate: f64 = env.number("DELIVERY_COURIER_FAILURE_RATE", 0.2)?;
         if !(0.0..=1.0).contains(&failure_rate) {
             return Err(ConfigError(
@@ -147,7 +117,6 @@ impl Config {
                 "DELIVERY_COURIER_STEP_INTERVAL must be positive".into(),
             ));
         }
-        let (host, port) = broker_endpoint(&env.string("BROKER_URL", "amqp://localhost:61616"))?;
         let schema = env.string("DATABASE_SCHEMA", "delivery");
         if !schema.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
             return Err(ConfigError(
@@ -178,16 +147,8 @@ impl Config {
             jwks_refresh_interval: env.duration("JWT_JWKS_REFRESH_INTERVAL", "PT10S")?,
             events: EventsConfig {
                 enabled: env.bool("EVENTS_ENABLED", true)?,
-                transport,
                 poll_interval: env.duration("EVENTS_POLL_INTERVAL", "PT5S")?,
                 max_age: env.duration("EVENTS_MAX_AGE", "PT24H")?,
-            },
-            broker: BrokerConfig {
-                host,
-                port,
-                user: env.string("BROKER_USER", "admin"),
-                password: env.string("BROKER_PASSWORD", "admin"),
-                address: env.string("EVENTS_BROKER_ADDRESS", "awesome.commerce.events"),
             },
             courier: CourierConfig {
                 enabled: env.bool("DELIVERY_COURIER_ENABLED", true)?,
@@ -203,27 +164,6 @@ impl Config {
                 .eq_ignore_ascii_case("json"),
             bug_mode,
         })
-    }
-}
-
-/// `amqp://host:port` or `tcp://host:port` (the stack's Artemis URL); port defaults to 61616.
-fn broker_endpoint(url: &str) -> Result<(String, u16), ConfigError> {
-    let rest = url
-        .strip_prefix("amqp://")
-        .or_else(|| url.strip_prefix("tcp://"))
-        .ok_or_else(|| {
-            ConfigError(format!(
-                "BROKER_URL must start with amqp:// or tcp://: {url}"
-            ))
-        })?;
-    let rest = rest.split(['/', '?']).next().unwrap_or_default();
-    match rest.rsplit_once(':') {
-        Some((host, port)) => port
-            .parse()
-            .map(|port| (host.to_owned(), port))
-            .map_err(|_| ConfigError(format!("BROKER_URL has an invalid port: {url}"))),
-        None if !rest.is_empty() => Ok((rest.to_owned(), 61616)),
-        None => Err(ConfigError(format!("BROKER_URL has no host: {url}"))),
     }
 }
 
@@ -297,12 +237,10 @@ mod tests {
     fn defaults_describe_a_local_feed_consumer() {
         let config = config(&[]).unwrap();
         assert_eq!(config.port, 4006);
-        assert_eq!(config.events.transport, Transport::Feed);
         assert_eq!(config.courier.step_interval, Duration::from_secs(60));
         assert!((config.courier.failure_rate - 0.2).abs() < f64::EPSILON);
         assert_eq!(config.courier.max_attempts, 2);
         assert_eq!(config.db.schema, "delivery");
-        assert_eq!(config.broker.host, "localhost");
         assert!(config.service_token.is_none());
         assert!(!config.bug_mode);
     }
@@ -331,29 +269,12 @@ mod tests {
     }
 
     #[test]
-    fn the_stack_broker_url_is_accepted() {
-        let config = config(&[
-            ("BROKER_URL", "tcp://activemq:61616"),
-            ("EVENTS_TRANSPORT", "BROKER"),
-        ])
-        .unwrap();
-        assert_eq!(
-            (config.broker.host.as_str(), config.broker.port),
-            ("activemq", 61616)
-        );
-        assert_eq!(config.events.transport, Transport::Broker);
-        assert_eq!(broker_endpoint("amqp://b").unwrap(), ("b".into(), 61616));
-    }
-
-    #[test]
     fn invalid_values_are_refused() {
         for pairs in [
-            vec![("EVENTS_TRANSPORT", "kafka")],
             vec![("DELIVERY_COURIER_FAILURE_RATE", "1.5")],
             vec![("DELIVERY_COURIER_MAX_ATTEMPTS", "0")],
             vec![("DELIVERY_COURIER_STEP_INTERVAL", "PT0S")],
             vec![("DELIVERY_COURIER_ENABLED", "yes")],
-            vec![("BROKER_URL", "http://x")],
             vec![("DATABASE_SCHEMA", "x; drop")],
             vec![("SERVER_PORT", "port")],
         ] {

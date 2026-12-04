@@ -133,7 +133,7 @@ async fn old_and_foreign_events_change_nothing() {
 }
 
 #[tokio::test]
-async fn malformed_events_fail_without_being_recorded() {
+async fn malformed_events_fail_without_being_recorded_by_the_handler() {
     let t = TestApp::start().await;
     let mut no_order = event("order.paid", 9, "client");
     no_order["orderId"] = serde_json::Value::Null;
