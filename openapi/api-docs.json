@@ -189,18 +189,8 @@
               }
             }
           },
-          "403": {
-            "description": "The caller may not see or control this delivery",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Delivery not found",
+            "description": "No such delivery, or another customer's",
             "content": {
               "application/json": {
                 "schema": {
@@ -276,18 +266,8 @@
               }
             }
           },
-          "403": {
-            "description": "The caller may not see or control this delivery",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Delivery not found",
+            "description": "No such delivery, or another customer's",
             "content": {
               "application/json": {
                 "schema": {
@@ -407,18 +387,8 @@
               }
             }
           },
-          "403": {
-            "description": "The caller may not see or control this delivery",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDto"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Delivery not found",
+            "description": "No such delivery, or another customer's",
             "content": {
               "application/json": {
                 "schema": {
@@ -515,7 +485,7 @@
             }
           },
           "403": {
-            "description": "The caller may not see or control this delivery",
+            "description": "The caller may see this delivery but not use this control",
             "content": {
               "application/json": {
                 "schema": {
@@ -525,7 +495,7 @@
             }
           },
           "404": {
-            "description": "Delivery not found",
+            "description": "No such delivery, or another customer's",
             "content": {
               "application/json": {
                 "schema": {
@@ -622,7 +592,7 @@
             }
           },
           "403": {
-            "description": "The caller may not see or control this delivery",
+            "description": "The caller may see this delivery but not use this control",
             "content": {
               "application/json": {
                 "schema": {
@@ -632,7 +602,7 @@
             }
           },
           "404": {
-            "description": "Delivery not found",
+            "description": "No such delivery, or another customer's",
             "content": {
               "application/json": {
                 "schema": {

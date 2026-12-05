@@ -74,7 +74,7 @@ describe('awesome-delivery-tracking', () => {
   it('explains a missing delivery', async () => {
     fetchMock.mockReturnValueOnce(reply(404, { message: 'Delivery not found' }));
     const el = await mount<DeliveryTracking>('awesome-delivery-tracking', (e) => (e.orderId = '3'));
-    expect(q(el, 'delivery-empty')!.textContent).toContain('booked as soon as the order is paid');
+    expect(q(el, 'delivery-empty')!.textContent).toContain('a cancelled order never gets one');
   });
 
   it('announces an expired session to the shell', async () => {

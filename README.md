@@ -89,6 +89,10 @@ Access tokens are the backend's RS256 JWTs, verified with the keys from
 `GET /internal/v1/jwks.json` (cached by `kid`, refetched for an unknown `kid` at most every
 `JWT_JWKS_REFRESH_INTERVAL`). Errors are `{"message": "..."}`.
 
+Another customer's delivery answers 404 `Delivery not found`, like one that does not exist,
+so the API never confirms that someone else's order or delivery exists. A visible delivery
+whose control the caller may not use (the warehouse scripting a courier) answers 403.
+
 ## Micro-frontend
 
 `mfe/` builds two custom elements into one ES module, embedded in the binary and served at
