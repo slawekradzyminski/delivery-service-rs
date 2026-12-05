@@ -93,7 +93,7 @@ echo "ok feed consumed: order 101 PACKED"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/orders/101/delivery")
 [[ "$CODE" == 401 ]] || fail "anonymous read answered $CODE"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(token intruder ROLE_CLIENT)" "$BASE/api/v1/orders/101/delivery")
-[[ "$CODE" == 403 ]] || fail "another customer's read answered $CODE"
+[[ "$CODE" == 404 ]] || fail "another customer's read answered $CODE"
 echo "ok access rules"
 
 ID=$(curl -s -H "Authorization: Bearer $CLIENT" "$BASE/api/v1/orders/101/delivery" | sed -n 's/^{"id":\([0-9]*\).*/\1/p')

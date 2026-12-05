@@ -192,12 +192,12 @@ async fn list(
     })))
 }
 
+/// Another customer's delivery is "not found", like a missing one: a 403 would confirm that the
+/// order or delivery exists (the shop answers 404 for another customer's order, too).
 fn visible(principal: &Principal, delivery: Option<Delivery>) -> ApiResult<Delivery> {
-    let delivery = delivery.ok_or_else(|| ApiError::not_found("Delivery not found"))?;
-    if !can_view(principal, &delivery) {
-        return Err(ApiError::forbidden());
-    }
-    Ok(delivery)
+    delivery
+        .filter(|delivery| can_view(principal, delivery))
+        .ok_or_else(|| ApiError::not_found("Delivery not found"))
 }
 
 async fn by_id(
@@ -248,10 +248,9 @@ async fn controlled(
     let id: i64 = id
         .parse()
         .map_err(|_| ApiError::bad_request("Invalid delivery id"))?;
-    let delivery = store::by_id(tx, id, true)
-        .await?
-        .ok_or_else(|| ApiError::not_found("Delivery not found"))?;
-    if !can_view(principal, &delivery) || !check(principal, &delivery) {
+    let delivery = visible(principal, store::by_id(tx, id, true).await?)?;
+    // Visible but not allowed (the warehouse scripting a courier) stays 403.
+    if !check(principal, &delivery) {
         return Err(ApiError::forbidden());
     }
     Ok(delivery)

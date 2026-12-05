@@ -56,11 +56,12 @@ async fn customers_see_their_own_deliveries_and_staff_see_all() {
     assert_eq!(body["events"].as_array().unwrap().len(), 2);
     assert_eq!(body["events"][1]["actor"], "shop");
 
+    // Another customer's delivery is not found, so its existence is not revealed.
     assert_eq!(
         t.get("/api/v1/orders/1/delivery", Some(&client("other")))
             .await
             .status,
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
     assert_eq!(
         t.get(
@@ -69,7 +70,7 @@ async fn customers_see_their_own_deliveries_and_staff_see_all() {
         )
         .await
         .status,
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
     assert_eq!(
         t.get("/api/v1/orders/1/delivery", Some(&warehouse()))
@@ -212,7 +213,7 @@ async fn testers_script_and_advance_their_own_delivery() {
         )
         .await
         .status,
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
     assert_eq!(
         t.call(

@@ -97,7 +97,7 @@ export class DeliveryTracking extends DeliveryElement {
       this.delivery = null;
       this.message =
         error instanceof ApiError && error.status === 404
-          ? 'No delivery yet. It is booked as soon as the order is paid.'
+          ? 'No delivery for this order. A delivery is booked when the order is paid; a cancelled order never gets one.'
           : this.failure(error);
     } finally {
       this.loading = false;
