@@ -4,14 +4,14 @@
 #   docker build -t delivery-service-rs:local .
 
 # The micro-frontend is plain JavaScript: built once on the build platform for every target.
-FROM --platform=$BUILDPLATFORM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS mfe
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS mfe
 WORKDIR /mfe
 COPY mfe/package.json mfe/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY mfe/ ./
 RUN npm run build
 
-FROM rust:1.100-trixie AS chef
+FROM rust:1.101-trixie AS chef
 # cargo-chef compiles the dependencies from a recipe that changes only with Cargo.toml and
 # Cargo.lock, so a code change recompiles only this crate.
 RUN cargo install cargo-chef --locked --version 0.1.78

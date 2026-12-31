@@ -8,7 +8,7 @@ set -euo pipefail
 
 IMAGE="${1:?usage: container-smoke.sh IMAGE}"
 BUSYBOX_IMAGE="busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
-POSTGRES_IMAGE="postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
+POSTGRES_IMAGE="postgres:19.0-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8"
 RUN_ID="delivery-rs-smoke-$$"
 PORT="${SMOKE_PORT:-17106}"
 
