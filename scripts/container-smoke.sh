@@ -57,7 +57,7 @@ docker run -d --name "$RUN_ID-db" --network "$RUN_ID" -e POSTGRES_PASSWORD=smoke
 docker run -d --name "$RUN_ID-backend" --network "$RUN_ID" -v "$WORK/srv:/srv:ro" \
   "$BUSYBOX_IMAGE" httpd -f -p 4001 -h /srv >/dev/null
 for _ in $(seq 1 60); do
-  docker exec "$RUN_ID-db" pg_isready -U postgres >/dev/null 2>&1 && break
+  docker exec "$RUN_ID-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
   sleep 1
 done
 
